@@ -11,3 +11,4 @@ data/templates/*.xlsx
 out/
 *.xlsx
 !config/*.example.yaml
+.pytest_cache/

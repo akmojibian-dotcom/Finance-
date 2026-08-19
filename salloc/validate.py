@@ -17,9 +17,12 @@ The checks are grouped by the question they answer:
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Iterable, Sequence
+
+from openpyxl.utils import column_index_from_string, get_column_letter
 
 from .engine import normalise_grant
 from .layout import BreakdownLayout
@@ -198,6 +201,51 @@ def check_hours(
     return findings
 
 
+# Y..BK hold the per-employee salary and benefit dollars, each of the form
+# =IFERROR(D$4*(D13/D$133),0) -- the middle reference must point at its own row.
+_ALLOCATION_FORMULA = re.compile(
+    r"IFERROR\(\s*[A-Z]{1,3}\$?\d+\s*\*\s*\(\s*[A-Z]{1,3}\$?(\d+)\s*/"
+)
+_DOLLAR_BLOCK_FIRST_COL = "Y"
+_DOLLAR_BLOCK_LAST_COL = "BK"
+
+
+def check_formula_targets(
+    formula_sheet, layout: BreakdownLayout
+) -> list[Finding]:
+    """Catch allocation formulas that point at the wrong row.
+
+    Inserting a study row rewrites most references correctly but not all, and
+    a cell left pointing at its old row silently duplicates another study's
+    dollars.  The result still reconciles -- the totals are unchanged -- so
+    nothing in the workbook flags it; it shows up only as an inflated study on
+    the report a PI reads.
+    """
+
+    findings: list[Finding] = []
+    first = column_index_from_string(_DOLLAR_BLOCK_FIRST_COL)
+    last = column_index_from_string(_DOLLAR_BLOCK_LAST_COL)
+
+    for row in layout.rows:
+        for col in range(first, last + 1):
+            formula = formula_sheet.cell(row.row, col).value
+            if not isinstance(formula, str):
+                continue
+            match = _ALLOCATION_FORMULA.search(formula)
+            if not match or int(match.group(1)) == row.row:
+                continue
+            findings.append(
+                Finding(
+                    ERROR,
+                    "formula-target",
+                    f"{get_column_letter(col)}{row.row} on {row.study!r} reads "
+                    f"hours from row {match.group(1)}, duplicating another "
+                    "study's dollars",
+                )
+            )
+    return findings
+
+
 def check_row_ranges(layout: BreakdownLayout) -> list[Finding]:
     """Has the workbook's hard-coded arithmetic drifted from its own rows?
 
@@ -300,6 +348,7 @@ def run_all(
     unmapped_users: Iterable[tuple[str, float]] = (),
     expected_grants: dict[str, float] | None = None,
     tolerance: float = 0.01,
+    formula_sheet=None,
 ) -> list[Finding]:
     findings: list[Finding] = []
     findings += check_unmapped(unmapped_projects, unmapped_users)
@@ -308,6 +357,8 @@ def run_all(
     findings += check_grant_residuals(result, expected_grants, tolerance)
     findings += check_row_ranges(layout)
     findings += check_duplicate_grants(layout.rows, grid)
+    if formula_sheet is not None:
+        findings += check_formula_targets(formula_sheet, layout)
     return findings
 
 

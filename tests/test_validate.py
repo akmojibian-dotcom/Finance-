@@ -97,3 +97,34 @@ def test_unmapped_clockify_names_block_the_run():
     findings = V.check_unmapped([("New Study", 12.0)], [("New Person", 3.0)])
     assert [f.level for f in findings] == [V.ERROR, V.ERROR]
     assert V.worst_level(findings) == V.ERROR
+
+
+def test_allocation_formula_pointing_at_another_row_is_caught():
+    import openpyxl
+
+    from salloc.validate import check_formula_targets
+
+    workbook = openpyxl.Workbook()
+    sheet = workbook.active
+    layout = layout_of([STUDY, STUDY_2])
+    # Y9 is correct; Y15 was left pointing at row 9 after an insertion.
+    sheet["Y9"] = "=IFERROR(D$4*(D9/D$133),0)"
+    sheet["Y15"] = "=IFERROR(D$4*(D9/D$133),0)"
+
+    findings = check_formula_targets(sheet, layout)
+    assert len(findings) == 1
+    assert findings[0].level == V.ERROR
+    assert "Y15" in findings[0].message and "row 9" in findings[0].message
+
+
+def test_correctly_pointed_formulas_raise_nothing():
+    import openpyxl
+
+    from salloc.validate import check_formula_targets
+
+    workbook = openpyxl.Workbook()
+    sheet = workbook.active
+    sheet["Y9"] = "=IFERROR(D$4*(D9/D$133),0)"
+    sheet["Y15"] = "=IFERROR(D$4*(D15/D$133),0)"
+
+    assert check_formula_targets(sheet, layout_of([STUDY, STUDY_2])) == []

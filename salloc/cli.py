@@ -200,6 +200,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         unmapped_projects=build.unmapped_projects.items(),
         unmapped_users=build.unmapped_users.items(),
         tolerance=settings.tolerance,
+        formula_sheet=wb_mod.read_breakdown_sheet(template, data_only=False),
     )
 
     print("\nChecks:")
@@ -239,11 +240,17 @@ def cmd_validate(args: argparse.Namespace) -> int:
     layout.formula_overhead_range = formulas.formula_overhead_range
 
     sheet = wb_mod.read_breakdown_sheet(path, data_only=True)
+    formula_sheet = wb_mod.read_breakdown_sheet(path, data_only=False)
     grid = read_grid(sheet, layout)
 
     result = allocate(layout.rows, employees, grid, period=path.stem)
     findings = validate_mod.run_all(
-        layout, employees, grid, result, tolerance=settings.tolerance
+        layout,
+        employees,
+        grid,
+        result,
+        tolerance=settings.tolerance,
+        formula_sheet=formula_sheet,
     )
 
     print(f"{path.name}: {len(layout.rows)} rows, {len(employees)} employee columns")

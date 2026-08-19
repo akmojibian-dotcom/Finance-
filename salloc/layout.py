@@ -35,6 +35,11 @@ _EXCLUDED_LINE_PATTERNS = (
     re.compile(r"^unpaid\s+vacation$", re.I),
 )
 _SUM_RANGE = re.compile(r"SUM\(\s*([A-Z]{1,3})(\d+)\s*:\s*[A-Z]{1,3}(\d+)\s*\)", re.I)
+# A whole-cell cross-sheet reference, e.g. ='NYFL-formulated'!$B$43
+_SHEET_REF = re.compile(
+    r"^=\s*(?:'(?P<quoted>[^']+)'|(?P<bare>[A-Za-z0-9_.]+))!"
+    r"\$?(?P<col>[A-Z]{1,3})\$?(?P<row>\d+)\s*$"
+)
 
 
 def _clean(value: object) -> str:
@@ -78,11 +83,25 @@ class BreakdownLayout:
         return column_index_from_string(self.employee_columns[employee])
 
 
-def read_breakdown_layout(worksheet) -> BreakdownLayout:
-    """Infer the grid's structure from labels and section markers."""
+CellResolver = "Callable[[str, int, int], object] | None"
+
+
+def read_breakdown_layout(
+    worksheet, resolver=None, formula_sheet=None
+) -> BreakdownLayout:
+    """Infer the grid's structure from labels and section markers.
+
+    Seven of the employee headings are cross-sheet formulas rather than text.
+    In a workbook Excel has saved they carry a cached value and read straight
+    off ``worksheet``.  In one this tool has just written they carry nothing at
+    all, so ``formula_sheet`` supplies the formula and ``resolver(sheet, row,
+    column)`` follows it to the cell it names.
+    """
 
     layout = BreakdownLayout()
-    layout.employee_columns = _find_employee_columns(worksheet)
+    layout.employee_columns = _find_employee_columns(
+        worksheet, resolver, formula_sheet
+    )
     (
         layout.total_hours_row,
         layout.study_hours_row,
@@ -103,7 +122,9 @@ def read_breakdown_layout(worksheet) -> BreakdownLayout:
     return layout
 
 
-def _find_employee_columns(worksheet) -> dict[str, str]:
+def _find_employee_columns(
+    worksheet, resolver=None, formula_sheet=None
+) -> dict[str, str]:
     """Columns D.. carry a ``Manual``/``Formula`` banner in row 1."""
 
     columns: dict[str, str] = {}
@@ -115,10 +136,28 @@ def _find_employee_columns(worksheet) -> dict[str, str]:
             if columns:
                 break
             continue
-        name = _clean(worksheet.cell(HEADER_ROW, col).value)
+        heading = worksheet.cell(HEADER_ROW, col).value
+        if heading is None and formula_sheet is not None:
+            heading = formula_sheet.cell(HEADER_ROW, col).value
+        name = _resolve_heading(heading, resolver)
         if name:
             columns[name] = get_column_letter(col)
     return columns
+
+
+def _resolve_heading(value: object, resolver=None) -> str:
+    """A heading is usually text, but the mirrored columns are formulas."""
+
+    text = _clean(value)
+    if not text.startswith("=") or resolver is None:
+        return "" if text.startswith("=") else text
+
+    match = _SHEET_REF.match(text)
+    if not match:
+        return ""
+    sheet = match.group("quoted") or match.group("bare")
+    column = column_index_from_string(match.group("col"))
+    return _clean(resolver(sheet, int(match.group("row")), column))
 
 
 def _find_total_rows(worksheet) -> tuple[int | None, int | None, int | None]:

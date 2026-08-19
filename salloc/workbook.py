@@ -183,17 +183,48 @@ def read_breakdown_sheet(path: str | Path, data_only: bool = True):
     return load_sheet(path, L.BREAKDOWN_SHEET, data_only=data_only)
 
 
+def make_resolver(path: str | Path, data_only: bool = True):
+    """Look up a cell on another sheet, loading that sheet at most once.
+
+    Needed because a workbook this tool has written carries formulas with no
+    cached values until Excel opens it, and some employee headings are
+    cross-sheet references.
+    """
+
+    cache: dict[str, object] = {}
+
+    def resolve(sheet_name: str, row: int, column: int):
+        if sheet_name not in cache:
+            try:
+                cache[sheet_name] = load_sheet(path, sheet_name, data_only=data_only)
+            except KeyError:
+                cache[sheet_name] = None
+        sheet = cache[sheet_name]
+        return None if sheet is None else sheet.cell(row, column).value
+
+    return resolve
+
+
 def read_layout_and_employees(
     path: str | Path,
 ) -> tuple[L.BreakdownLayout, list[Employee]]:
     """Layout plus current salary/benefits, read from cached values."""
 
     sheet = read_breakdown_sheet(path, data_only=True)
-    layout = L.read_breakdown_layout(sheet)
+    layout = L.read_breakdown_layout(
+        sheet,
+        resolver=make_resolver(path),
+        formula_sheet=read_breakdown_sheet(path, data_only=False),
+    )
     return layout, L.read_employees(sheet, layout)
 
 
 def read_layout_with_formulas(path: str | Path) -> L.BreakdownLayout:
     """Layout including the SUM ranges, which only exist in the formulas."""
 
-    return L.read_breakdown_layout(read_breakdown_sheet(path, data_only=False))
+    formulas = read_breakdown_sheet(path, data_only=False)
+    return L.read_breakdown_layout(
+        formulas,
+        resolver=make_resolver(path, data_only=True),
+        formula_sheet=formulas,
+    )

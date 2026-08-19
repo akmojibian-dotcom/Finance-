@@ -69,8 +69,11 @@ python -m salloc.cli validate out/Respirology_Sal_Allocation_2026-07.xlsx
 `build` writes nothing when a check fails. Override with `--force` only when
 you know why the check is wrong.
 
-Open the result in Excel once before circulating: openpyxl writes values, and
-Excel recalculates the formulas on load (`fullCalcOnLoad` is set for you).
+Open the result in Excel once before circulating. openpyxl writes values but
+cannot evaluate formulas, so the dollar columns and report tabs are blank until
+Excel recalculates on load (`fullCalcOnLoad` is set for you). The tool itself
+reads an un-recalculated workbook correctly, so a build can be chained straight
+into the next month's template without a manual round trip.
 
 ## Checks
 

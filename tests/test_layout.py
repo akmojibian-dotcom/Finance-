@@ -107,3 +107,36 @@ def test_employees_carry_salary_benefits_and_contracted_hours():
     assert employees[0].salary == pytest.approx(1000.0)
     assert employees[1].benefits == pytest.approx(200.0)
     assert employees[0].monthly_hours == pytest.approx(150.0)
+
+
+def test_formula_headings_resolve_through_the_resolver():
+    """A workbook this tool wrote has no cached values for those headings."""
+    from salloc.layout import read_breakdown_layout as read
+
+    sheet, _, _ = build_sheet()
+    # Column F mirrors another tab, exactly as the real workbook does.
+    sheet.cell(1, 6).value = "Formula"
+    sheet.cell(2, 6).value = None  # no cached value, as openpyxl leaves it
+
+    formulas = openpyxl.Workbook().active
+    formulas.cell(1, 6).value = "Formula"
+    formulas.cell(2, 6).value = "='NYFL-formulated'!$B$43"
+
+    def resolver(sheet_name, row, column):
+        assert (sheet_name, row, column) == ("NYFL-formulated", 43, 2)
+        return "Rana Ghadymimahani"
+
+    layout = read(sheet, resolver=resolver, formula_sheet=formulas)
+    assert "Rana Ghadymimahani" in layout.employee_columns
+    assert layout.employee_columns["Rana Ghadymimahani"] == "F"
+
+
+def test_formula_heading_without_a_resolver_is_skipped_not_guessed():
+    from salloc.layout import read_breakdown_layout as read
+
+    sheet, _, _ = build_sheet()
+    sheet.cell(1, 6).value = "Formula"
+    sheet.cell(2, 6).value = "='NYFL-formulated'!$B$43"
+
+    layout = read(sheet)
+    assert list(layout.employee_columns) == ["Alex Employee", "Blake Employee"]

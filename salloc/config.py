@@ -68,7 +68,20 @@ class Settings:
 
     @classmethod
     def load(cls, path: str | Path) -> "Settings":
-        data = yaml.safe_load(Path(path).read_text()) or {}
+        """Read settings, tolerating a missing file.
+
+        Everything here has a usable default and the Clockify credentials can
+        come from the environment, so a missing config is not fatal -- the
+        commands that genuinely need a value say which one is missing.  A file
+        that exists but cannot be parsed is still an error.
+        """
+
+        config_path = Path(path)
+        data = (
+            yaml.safe_load(config_path.read_text()) or {}
+            if config_path.is_file()
+            else {}
+        )
         return cls(
             clockify=ClockifySettings.from_dict(data.get("clockify") or {}),
             template=Path(data["template"]) if data.get("template") else None,
@@ -97,7 +110,19 @@ class Mapping:
 
     @classmethod
     def load(cls, path: str | Path) -> "Mapping":
-        data = yaml.safe_load(Path(path).read_text()) or {}
+        """Read the crosswalk, tolerating a missing file.
+
+        An absent mapping is a valid starting state: it means every Clockify
+        name is expected to match a workbook name on its own.  Anything that
+        does not is reported as unmapped, not guessed at.
+        """
+
+        mapping_path = Path(path)
+        data = (
+            yaml.safe_load(mapping_path.read_text()) or {}
+            if mapping_path.is_file()
+            else {}
+        )
         return cls(
             employees={
                 normalise(k): str(v) for k, v in (data.get("employees") or {}).items()

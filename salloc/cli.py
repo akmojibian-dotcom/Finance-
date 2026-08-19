@@ -60,6 +60,21 @@ def _period(text: str) -> tuple[int, int]:
         ) from exc
 
 
+def _template_path(args: argparse.Namespace, settings: Settings) -> Path:
+    """Last month's workbook, from --template or config.yaml."""
+
+    chosen = args.template or settings.template
+    if not chosen:
+        raise SystemExit(
+            "No template workbook. Pass --template LAST_MONTH.xlsx, or set "
+            "'template:' in config/config.yaml."
+        )
+    template = Path(chosen)
+    if not template.is_file():
+        raise SystemExit(f"Template not found: {template}")
+    return template
+
+
 def _client(settings: Settings) -> ClockifyClient:
     if not settings.clockify.api_key:
         raise SystemExit(
@@ -123,10 +138,7 @@ def cmd_probe(args: argparse.Namespace) -> int:
 
 def cmd_map_check(args: argparse.Namespace) -> int:
     settings = Settings.load(args.config)
-    template = Path(args.template or settings.template or "")
-    if not template.exists():
-        raise SystemExit(f"Template not found: {template}")
-
+    template = _template_path(args, settings)
     layout, _ = wb_mod.read_layout_and_employees(template)
     client = _client(settings)
     start, end = month_bounds(*args.period)
@@ -151,10 +163,7 @@ def cmd_map_check(args: argparse.Namespace) -> int:
 def cmd_build(args: argparse.Namespace) -> int:
     settings = Settings.load(args.config)
     mapping = Mapping.load(args.mapping) if args.mapping else Mapping()
-    template = Path(args.template or settings.template or "")
-    if not template.exists():
-        raise SystemExit(f"Template not found: {template}")
-
+    template = _template_path(args, settings)
     year, month = args.period
     layout, employees = wb_mod.read_layout_and_employees(template)
     layout_with_formulas = wb_mod.read_layout_with_formulas(template)
@@ -232,7 +241,7 @@ def cmd_build(args: argparse.Namespace) -> int:
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
-    settings = Settings.load(args.config) if Path(args.config).exists() else Settings()
+    settings = Settings.load(args.config)
     path = Path(args.workbook)
     layout, employees = wb_mod.read_layout_and_employees(path)
     formulas = wb_mod.read_layout_with_formulas(path)

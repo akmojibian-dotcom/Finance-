@@ -1,0 +1,22 @@
+# Clockify names -> workbook names.
+#
+# Only names that do NOT already match are needed here.  Matching ignores case,
+# punctuation and extra spaces, so "STOP-PEDs RCT" already finds "stop peds
+# rct" without an entry.  Generate a starting point with:
+#
+#   python -m salloc.cli map-check --period 2026-07 --out config/mapping.yaml
+
+employees:
+  # Clockify user name: employee column heading on 'Breakdown calc' row 2
+  # "Nazifaa V.": Nazifaa Vasaya
+
+projects:
+  # Clockify project name: study label in column C of 'Breakdown calc'
+  # "Overhead (QGJO)": QGJO Overhead
+  # "STOP PEDs - RCT arm": STOP-PEDs RCT
+
+# Clockify projects whose hours are deliberately not part of the allocation.
+ignore_projects: []
+
+# People tracked in Clockify who are not on this cost centre's payroll.
+ignore_users: []

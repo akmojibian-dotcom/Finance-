@@ -26,6 +26,7 @@ import openpyxl
 from openpyxl.utils import column_index_from_string
 
 from . import layout as L
+from .fastread import load_sheet
 
 GL_HEADER_ROW = 1
 GL_COL_BUDGET_DATE = 3
@@ -177,26 +178,22 @@ def _write_gl(workbook, gl_lines: Sequence[GLLine]) -> int:
     return len(gl_lines)
 
 
+def read_breakdown_sheet(path: str | Path, data_only: bool = True):
+    """The Breakdown calc grid alone, without parsing the 8k-row GL tab."""
+    return load_sheet(path, L.BREAKDOWN_SHEET, data_only=data_only)
+
+
 def read_layout_and_employees(
     path: str | Path,
 ) -> tuple[L.BreakdownLayout, list[Employee]]:
     """Layout plus current salary/benefits, read from cached values."""
 
-    workbook = openpyxl.load_workbook(path, data_only=True)
-    try:
-        sheet = workbook[L.BREAKDOWN_SHEET]
-        layout = L.read_breakdown_layout(sheet)
-        employees = L.read_employees(sheet, layout)
-        return layout, employees
-    finally:
-        workbook.close()
+    sheet = read_breakdown_sheet(path, data_only=True)
+    layout = L.read_breakdown_layout(sheet)
+    return layout, L.read_employees(sheet, layout)
 
 
 def read_layout_with_formulas(path: str | Path) -> L.BreakdownLayout:
     """Layout including the SUM ranges, which only exist in the formulas."""
 
-    workbook = openpyxl.load_workbook(path, data_only=False)
-    try:
-        return L.read_breakdown_layout(workbook[L.BREAKDOWN_SHEET])
-    finally:
-        workbook.close()
+    return L.read_breakdown_layout(read_breakdown_sheet(path, data_only=False))

@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Real credentials and real financial data must never be committed.
+config/config.yaml
+config/mapping.yaml
+tests/fixtures/
+data/templates/*.xlsx
+out/
+*.xlsx
+!config/*.example.yaml

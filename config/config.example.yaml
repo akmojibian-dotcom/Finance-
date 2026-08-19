@@ -1,0 +1,23 @@
+# Copy to config/config.yaml and fill in.  config.yaml is git-ignored.
+
+clockify:
+  # Prefer the environment: export CLOCKIFY_API_KEY=...
+  # Anything set there overrides what is written here.
+  api_key: ""
+  workspace_id: ""          # run `python -m salloc.cli probe` to list these
+  api_base: https://api.clockify.me/api/v1
+  reports_base: https://reports.api.clockify.me/v1
+
+# Last month's submitted workbook.  It is opened read-only and copied; the
+# formulas, formats and report tabs are all preserved.
+template: data/templates/Respirology_Sal_Allocation_latest.xlsx
+
+output_dir: out
+
+# A grant column further than this from zero is reported as not reconciling.
+tolerance: 0.01
+hours_tolerance: 0.01
+
+# Refuse to write a workbook while any Clockify name is unmapped.  Leave true:
+# an unmapped project means hours silently vanish from the allocation.
+fail_on_unmapped: true
